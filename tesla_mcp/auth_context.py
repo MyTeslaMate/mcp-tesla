@@ -6,6 +6,7 @@ Extracted from app.py so mounted sub-servers can reuse them without circular imp
 from __future__ import annotations
 
 import logging
+import os
 import re
 from typing import Any, Callable
 
@@ -83,12 +84,22 @@ def extract_bearer_token(ctx: Context) -> str:
     raise RuntimeError("No Authorization header found in MCP request")
 
 
+# Self-hosting: TESLAMATE_API_ENDPOINT (and optional TESLAMATE_API_TOKEN) point
+# the TeslaMate tools at a TeslaMateApi instance without per-request headers,
+# which MCP gateways often don't forward. The client's Fleet API token is then
+# never sent to TeslaMateApi.
+
+
 def extract_teslamate_bearer_token(ctx: Context) -> str:
+    if os.getenv("TESLAMATE_API_ENDPOINT"):
+        return os.getenv("TESLAMATE_API_TOKEN", "")
     return extract_bearer_token(ctx)
 
 
 def extract_teslamate_auth_type(ctx: Context) -> str:
     """Return 'basic' or 'bearer' to decide the Authorization scheme for TeslaMate calls."""
+    if os.getenv("TESLAMATE_API_ENDPOINT"):
+        return "bearer"
     request = ctx.request_context.request
     user = request_user(request)
     if user and hasattr(user, "access_token"):
@@ -102,6 +113,9 @@ def extract_teslamate_auth_type(ctx: Context) -> str:
 
 def extract_teslamate_endpoint(ctx: Context) -> str:
     """Extract Teslamate API endpoint from OAuth claims or ``x-teslamate-endpoint`` header."""
+    server_endpoint = os.getenv("TESLAMATE_API_ENDPOINT")
+    if server_endpoint:
+        return server_endpoint
     request = ctx.request_context.request
 
     user = request_user(request)
