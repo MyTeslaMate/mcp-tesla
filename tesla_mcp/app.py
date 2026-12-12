@@ -287,13 +287,24 @@ def get_vehicle(vehicle_tag: str, ctx: Context):
     tags={"tesla_fleet_api"},
     output_template="ui://widget/vehicle-live.html",
 )
-def get_vehicle_data(vehicle_tag: str, ctx: Context):
-    """Fetch live vehicle data (location, climate, charge, etc.)."""
+def get_vehicle_data(vehicle_tag: str, ctx: Context, endpoints: Optional[str] = None):
+    """
+    Fetch live vehicle data (location, climate, charge, etc.).
+
+    Args:
+        endpoints: Optional semicolon-separated list of sections to return instead of the default set:
+            charge_state, climate_state, closures_state, drive_state, gui_settings, location_data,
+            charge_schedule_data, preconditioning_schedule_data, vehicle_config, vehicle_state,
+            vehicle_data_combo. The default set does not include charge_schedule_data or
+            preconditioning_schedule_data; request them to list schedules and their ids.
+            On firmware 2023.38+ location_data is needed for the vehicle's location.
+    """
     bearer_token = _extract_bearer_token(ctx)
     return _execute(
         vehicle_module.get_vehicle_data,
         vehicle_tag=vehicle_tag,
         bearer_token=bearer_token,
+        endpoints=endpoints,
     )
 
 
@@ -906,8 +917,9 @@ def add_charge_schedule(
         one_time: Run once instead of repeating
         schedule_id: Id of an existing schedule to modify (omit to create a new one)
 
-    At least one of start_time and end_time is required. Existing schedules are
-    listed in vehicle_data under charge_schedule_data.
+    At least one of start_time and end_time is required. The result includes
+    schedule_id (generated when omitted), which remove_charge_schedule takes. To list
+    existing schedules, call get_vehicle_data with endpoints="charge_schedule_data".
     """
     bearer_token = _extract_bearer_token(ctx)
     return _execute(
@@ -958,7 +970,9 @@ def add_precondition_schedule(
         one_time: Run once instead of repeating
         schedule_id: Id of an existing schedule to modify (omit to create a new one)
 
-    Existing schedules are listed in vehicle_data under preconditioning_schedule_data.
+    The result includes schedule_id (generated when omitted), which
+    remove_precondition_schedule takes. To list existing schedules, call
+    get_vehicle_data with endpoints="preconditioning_schedule_data".
     """
     bearer_token = _extract_bearer_token(ctx)
     return _execute(
@@ -1455,12 +1469,12 @@ def charging_history(
     
     Args:
         vin: Filter by vehicle VIN
-        page: Page number for pagination
+        page: Page number for pagination (sent as pageNo)
         page_size: Number of results per page
         start_time: Start timestamp (ISO 8601)
         end_time: End timestamp (ISO 8601)
-        sort_by: Field to sort by (e.g., "charge_start_date_time")
-        sort_order: Sort order ("asc" or "desc")
+        sort_by: Field to sort by. Tesla does not document the accepted values; omit it unless needed.
+        sort_order: Sort order. Tesla does not document the accepted values; omit it unless needed.
     """
     bearer_token = _extract_bearer_token(ctx)
     return _execute(
