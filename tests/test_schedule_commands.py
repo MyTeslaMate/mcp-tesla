@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from tesla_mcp.modules import commands as commands_mod
 from tesla_mcp.modules.commands import VehicleCommandsModule
 
 VIN = "5YJ3E1EA0KF000000"
@@ -25,8 +26,13 @@ class RecordingClient:
         return {"response": {"result": True, "reason": ""}}
 
 
+NOW = 1797060624
+
+
 @pytest.fixture
-def module():
+def module(monkeypatch):
+    monkeypatch.setattr(commands_mod.time, "time", lambda: NOW + 0.7)
+    monkeypatch.setattr(commands_mod, "_last_schedule_id", 0)
     return VehicleCommandsModule(RecordingClient())
 
 
@@ -56,10 +62,11 @@ def test_precondition_schedule_payload(module):
         "days_of_week": "All",
         "enabled": True,
         "one_time": False,
+        "id": NOW,
     }
-    _assert_proxy_types(payload, ["precondition_time", "lat", "lon"], ["enabled", "one_time"])
+    _assert_proxy_types(payload, ["precondition_time", "lat", "lon", "id"], ["enabled", "one_time"])
     assert not {"time", "latitude", "longitude", "name"} & payload.keys()
-    assert result == {"result": True, "reason": ""}
+    assert result == {"result": True, "reason": "", "schedule_id": NOW}
 
 
 def test_precondition_schedule_options(module):
@@ -81,8 +88,16 @@ def test_precondition_schedule_options(module):
     assert payload["id"] == 1794867432
 
 
+def test_given_schedule_id_is_returned(module):
+    result = module.add_charge_schedule(
+        VIN, lat=48.85, lon=2.35, end_time=420, schedule_id=1794867432, bearer_token="t"
+    )
+    assert _sent(module)[1]["id"] == 1794867432
+    assert result["schedule_id"] == 1794867432
+
+
 def test_charge_schedule_payload(module):
-    module.add_charge_schedule(
+    result = module.add_charge_schedule(
         VIN, lat=48.85, lon=2.35, start_time=1380, end_time=360, bearer_token="t"
     )
     endpoint, payload = _sent(module)
@@ -97,13 +112,15 @@ def test_charge_schedule_payload(module):
         "days_of_week": "All",
         "enabled": True,
         "one_time": False,
+        "id": NOW,
     }
     _assert_proxy_types(
         payload,
-        ["lat", "lon", "start_time", "end_time"],
+        ["lat", "lon", "start_time", "end_time", "id"],
         ["enabled", "one_time", "start_enabled", "end_enabled"],
     )
     assert not {"time", "latitude", "longitude", "name"} & payload.keys()
+    assert result == {"result": True, "reason": "", "schedule_id": NOW}
 
 
 def test_charge_schedule_start_only(module):
@@ -136,3 +153,17 @@ def test_mcp_tools_expose_proxy_parameter_names():
     charge = params(app.add_charge_schedule)
     assert {"lat", "lon", "start_time", "end_time", "days_of_week", "enabled", "one_time"} <= charge
     assert not {"time", "latitude", "longitude"} & charge
+
+
+def test_two_adds_in_one_second_get_distinct_ids(module):
+    first = module.add_charge_schedule(VIN, lat=48.85, lon=2.35, end_time=420, bearer_token="t")
+    second = module.add_precondition_schedule(VIN, precondition_time=420, lat=48.85, lon=2.35, bearer_token="t")
+    ids = [payload["id"] for _, payload in module.client.calls]
+    assert ids == [NOW, NOW + 1]
+    assert (first["schedule_id"], second["schedule_id"]) == (NOW, NOW + 1)
+
+
+def test_no_schedule_id_when_the_vehicle_refuses(module):
+    module.client.post = lambda endpoint, *, context, json=None: {"response": {"result": False, "reason": "vehicle offline"}}
+    result = module.add_charge_schedule(VIN, lat=48.85, lon=2.35, end_time=420, bearer_token="t")
+    assert result == {"result": False, "reason": "vehicle offline"}

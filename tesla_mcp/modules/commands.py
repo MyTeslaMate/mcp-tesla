@@ -2,9 +2,31 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import Any, Dict, List, Optional
 
 from ..base import TeslaClient, TeslaModule, TeslaRequestContext
+
+_schedule_id_lock = threading.Lock()
+_last_schedule_id = 0
+
+
+def _new_schedule_id() -> int:
+    """A new schedule id: the current Unix time, as Tesla's vehicle-command proxy picks when none is
+    sent, but never the same id twice in this process (two adds in one second would otherwise share
+    an id and the second would overwrite the first)."""
+    global _last_schedule_id
+    with _schedule_id_lock:
+        _last_schedule_id = max(int(time.time()), _last_schedule_id + 1)
+        return _last_schedule_id
+
+
+def _with_schedule_id(result: Any, schedule_id: int) -> Any:
+    """Add the schedule id to a successful command result so callers can later modify or remove it."""
+    if isinstance(result, dict) and result.get("result") is True:
+        return {**result, "schedule_id": schedule_id}
+    return result
 
 
 class VehicleCommandsModule(TeslaModule):
@@ -301,9 +323,11 @@ class VehicleCommandsModule(TeslaModule):
             payload["start_time"] = start_time
         if end_time is not None:
             payload["end_time"] = end_time
-        if schedule_id is not None:
-            payload["id"] = schedule_id
-        return self._command(vehicle_tag, "add_charge_schedule", bearer_token=bearer_token, payload=payload)
+        payload["id"] = schedule_id if schedule_id is not None else _new_schedule_id()
+        return _with_schedule_id(
+            self._command(vehicle_tag, "add_charge_schedule", bearer_token=bearer_token, payload=payload),
+            payload["id"],
+        )
 
     def remove_charge_schedule(
         self, vehicle_tag: str, *, schedule_id: int, bearer_token: str
@@ -340,9 +364,11 @@ class VehicleCommandsModule(TeslaModule):
             "enabled": enabled,
             "one_time": one_time,
         }
-        if schedule_id is not None:
-            payload["id"] = schedule_id
-        return self._command(vehicle_tag, "add_precondition_schedule", bearer_token=bearer_token, payload=payload)
+        payload["id"] = schedule_id if schedule_id is not None else _new_schedule_id()
+        return _with_schedule_id(
+            self._command(vehicle_tag, "add_precondition_schedule", bearer_token=bearer_token, payload=payload),
+            payload["id"],
+        )
 
     def remove_precondition_schedule(
         self, vehicle_tag: str, *, schedule_id: int, bearer_token: str

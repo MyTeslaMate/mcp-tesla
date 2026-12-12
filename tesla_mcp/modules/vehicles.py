@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 from ..base import TeslaClient, TeslaModule, TeslaRequestContext
@@ -40,11 +41,16 @@ class VehicleEndpoints(TeslaModule):
         vehicle_tag: str,
         *,
         bearer_token: str,
+        endpoints: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Fetch realtime vehicle data."""
+        """Fetch realtime vehicle data, optionally limited to the given ``endpoints`` sections."""
         context = TeslaRequestContext.from_env(bearer_token)
         endpoint = self._vehicle_path(vehicle_tag, "vehicle_data")
-        return self.client.get(endpoint, context=context)
+        if endpoints:
+            # Tesla separates sections with ';'. Accept commas and spaces too.
+            endpoints = ";".join(part for part in re.split(r"[;,\s]+", endpoints) if part)
+        params = {"endpoints": endpoints} if endpoints else None
+        return self.client.get(endpoint, context=context, params=params)
 
     def wake_up_vehicle(
         self,

@@ -45,7 +45,7 @@ class ChargingModule(TeslaModule):
         if vin:
             params["vin"] = vin
         if page is not None:
-            params["page"] = page
+            params["pageNo"] = page
         if page_size is not None:
             params["pageSize"] = page_size
         if start_time:
