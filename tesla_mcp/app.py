@@ -14,6 +14,7 @@ from mcp.types import Icon
 from .auth_context import (
     execute as _execute,
     extract_bearer_token as _extract_bearer_token,
+    request_user,
     sanitize_response_payload as _sanitize_response_payload,
 )
 from .base import TeslaClient
@@ -2057,7 +2058,7 @@ def _data_ref_session_key(context: MiddlewareContext) -> str | None:
     if request is None:
         return None
 
-    user = getattr(request, "user", None)
+    user = request_user(request)
     token = getattr(user, "access_token", None) if user is not None else None
     if token is not None:
         claims = getattr(token, "claims", None) or {}
@@ -2442,7 +2443,7 @@ class TagFilteringMiddleware(Middleware):
         # `tesla_fleet_api` survives as long as the user has either
         # subscription. Tools without any subscription tag are always kept.
         forbidden_tags: set[str] = set()
-        user = getattr(request, "user", None)
+        user = request_user(request)
         if user and hasattr(user, "access_token"):
             claims = user.access_token.claims
             if not claims.get("subscribe_api", False):
