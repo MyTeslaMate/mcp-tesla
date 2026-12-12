@@ -215,6 +215,19 @@ Select the server according to your authentication method and API preference.
 
 If you prefer to run your own instance, this repository also support TeslaMate API and Tesla Fleet API (Requires Tesla Developer Account and proper Fleet API registration).
 
+Clients pass the Fleet API token per request (`Authorization: Bearer <token>`). For the TeslaMate tools, either
+send `x-teslamate-endpoint: <TeslaMateApi URL>` too, or set it on the server, which also works behind MCP
+gateways that don't forward custom headers:
+
+| Variable | Purpose |
+| --- | --- |
+| `TESLA_BASE_URL` | Fleet API regional URL, or your [vehicle-command proxy](https://github.com/teslamotors/vehicle-command) for signed commands |
+| `TESLAMATE_API_ENDPOINT` | Base URL of your [TeslaMateApi](https://github.com/tobiasehlert/teslamateapi), e.g. `http://teslamateapi:8080`; takes precedence over the header |
+| `TESLAMATE_API_TOKEN` | Its `API_TOKEN`, if set (the read-only endpoints need none) |
+
+Without `TESLA_OAUTH_CLIENT_ID` the server has no authentication of its own: keep it on a private network or
+behind an authenticating gateway.
+
 ## Features
 
 - Modular package under `tesla_mcp` with a reusable `TeslaClient`.
@@ -349,7 +362,7 @@ entry that points to this endpoint.
 uvicorn tesla_mcp.app:app --host 0.0.0.0 --port 8000
 
 # 2. Configure your MCP client with:
-# URL: http://localhost:8000/sse
+# URL: http://localhost:8000/mcp
 # Authorization: Bearer YOUR_MYTESLAMATE_TOKEN
 ```
 
@@ -362,7 +375,7 @@ export TESLA_BASE_URL=https://fleet-api.prd.na.vn.cloud.tesla.com
 uvicorn tesla_mcp.app:app --host 0.0.0.0 --port 8000
 
 # 3. Configure your MCP client with:
-# URL: http://localhost:8000/sse  
+# URL: http://localhost:8000/mcp  
 # Authorization: Bearer YOUR_TESLA_FLEET_TOKEN
 ```
 
